@@ -1,3 +1,18 @@
+
+
+Skip to content
+Using Gmail with screen readers
+1 of 23
+(no subject)
+Inbox
+
+Nasir Mahmud <nasirmahmud379@gmail.com>
+Attachments
+1:52 PM (0 minutes ago)
+to me
+
+ One attachment
+  •  Scanned by Gmail
 <!DOCTYPE html>
 <html lang="bn">
 <head>
@@ -91,8 +106,28 @@
         /* Directory Cards */
         .feed-container { padding: 5px 20px 20px; display: flex; flex-direction: column; gap: 15px; }
         
-        .directory-card { background: var(--bg-surface); border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); overflow: hidden; transition: var(--transition); }
+        .directory-card { background: var(--bg-surface); border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); overflow: hidden; transition: var(--transition); position: relative; }
         
+        /* Golden Vibe for Highest Starred Posts */
+        .golden-vibe {
+            border: 2px solid var(--star) !important;
+            background: linear-gradient(135deg, #fffcf0 0%, #ffffff 100%);
+            box-shadow: 0 4px 15px -3px rgba(245, 158, 11, 0.2);
+        }
+        .golden-vibe::before {
+            content: ' টপ স্টার';
+            position: absolute;
+            top: 0;
+            right: 0;
+            background: var(--star);
+            color: white;
+            font-size: 11px;
+            padding: 4px 12px;
+            border-radius: 0 16px 0 16px;
+            font-weight: 800;
+            z-index: 10;
+        }
+
         .card-body { padding: 15px 20px; }
         .card-header { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; justify-content: space-between; }
         
@@ -122,6 +157,9 @@
         .btn-outline { background: white; border: 1px solid var(--border); color: var(--text-dark); }
         .btn-call { background: var(--success); color: white; }
         .btn-danger { background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; }
+
+        /* Follow Button special state */
+        .btn-following { background: var(--star) !important; color: white !important; border-color: var(--star) !important; }
 
         .action-group { display: flex; gap: 8px; align-items: center; }
         .icon-btn { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: white; color: var(--text-muted); display: flex; justify-content: center; align-items: center; font-size: 13px; cursor: pointer; transition: var(--transition); font-weight: 700;}
@@ -289,7 +327,13 @@
                 <img id="pubImg" src="https://i.postimg.cc/nMP6SQZ1/image.jpg">
                 <h2 id="pubName">...</h2>
                 <p id="pubRole" class="role">...</p>
-                <p id="pubEdu" class="info"><i class="fa fa-graduation-cap"></i> <span>...</span></p>
+                <p id="pubFollowers" class="info" style="color:var(--star); font-weight:700;"><i class="fa-solid fa-users"></i> <span>০ জন ফলোয়ার</span></p>
+                
+                <button id="btnFollow" class="btn-small btn-outline" style="margin: 10px auto 0; width: auto; padding: 6px 16px; border-color:var(--star); color:var(--star);" onclick="toggleFollow()">
+                    <i class="fa-solid fa-plus"></i> ফলো করুন
+                </button>
+
+                <p id="pubEdu" class="info" style="margin-top:15px;"><i class="fa fa-graduation-cap"></i> <span>...</span></p>
                 <p id="pubLocation" class="info"><i class="fa fa-map-marker-alt"></i> <span>...</span></p>
             </div>
 
@@ -494,7 +538,7 @@
     <!-- Firebase JS SDK -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-app.js";
-        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-firestore.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc, setDoc, getDoc, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-firestore.js";
 
         const firebaseConfig = { apiKey: "AIzaSyBmLnoogiMwkUmCN5dDz6BGaGfc1rn7YaM", authDomain: "tution-fab58.firebaseapp.com", projectId: "tution-fab58", storageBucket: "tution-fab58.firebasestorage.app", messagingSenderId: "159793573934", appId: "1:159793573934:web:5ac73b59906f196f352fbf" };
         const app = initializeApp(firebaseConfig); const db = getFirestore(app);
@@ -508,6 +552,10 @@
         window.currentProfileTab = 'myPosts';
         window.currentSubjectFilter = 'All';
         window.currentUpazila = 'All'; 
+        
+        // Follow System State
+        window.currentViewedUserId = null;
+        window.currentViewedUserFollowers = [];
 
         if(!localStorage.getItem('favorites')) localStorage.setItem('favorites', JSON.stringify([]));
         window.getFavorites = () => JSON.parse(localStorage.getItem('favorites'));
@@ -527,9 +575,17 @@
             
             let dataList = window.currentTab === 'teacher' ? allTeachers : allTuitions;
             
-            // Format arrays and Sort by Star count
+            // Format arrays and Sort by Star count (Highest First), Then Timestamp (Newest First)
             dataList.forEach(item => { if(!item.stars) item.stars = []; });
-            let data = [...dataList].sort((a, b) => b.stars.length - a.stars.length);
+            let data = [...dataList].sort((a, b) => {
+                const starsA = a.stars ? a.stars.length : 0;
+                const starsB = b.stars ? b.stars.length : 0;
+                if (starsA !== starsB) return starsB - starsA; // Highest Stars First
+                return (b.timestamp || 0) - (a.timestamp || 0); // Then Newest First
+            });
+
+            // Find Maximum Star Count to apply Golden Vibe
+            const maxStars = data.length > 0 && data[0].stars ? data[0].stars.length : 0;
 
             // Filtering
             if(window.currentUpazila !== 'All') data = data.filter(item => item.location && item.location.includes(window.currentUpazila));
@@ -544,6 +600,9 @@
                         const isFav = window.getFavorites().includes(teacher.fbId) ? 'active' : '';
                         const isStarred = teacher.stars.includes(window.myUserId) ? 'active' : '';
                         const starCount = teacher.stars.length;
+                        
+                        // Golden Vibe condition (Must have highest stars and at least 1 star)
+                        const isGolden = (starCount > 0 && starCount === maxStars) ? 'golden-vibe' : '';
                         
                         const verifiedIcon = teacher.verified ? `<i class="fa fa-certificate" style="color:var(--success); font-size:14px; margin-left:4px;"></i>` : '';
                         let imgUrl = teacher.gender === 'madam' ? 'https://i.postimg.cc/6TWWxZkq/image.jpg' : 'https://i.postimg.cc/LJLK14cG/image.jpg'; 
@@ -563,7 +622,7 @@
                         }
 
                         feed.innerHTML += `
-                            <div class="directory-card">
+                            <div class="directory-card ${isGolden}">
                                 <div class="card-body">
                                     <div class="card-header">
                                         <div class="clickable-profile" onclick="viewPublicProfile('${teacher.authorId}')">
@@ -602,6 +661,8 @@
                         const isStarred = post.stars.includes(window.myUserId) ? 'active' : '';
                         const starCount = post.stars.length;
 
+                        const isGolden = (starCount > 0 && starCount === maxStars) ? 'golden-vibe' : '';
+
                         const existingReq = allRequests.find(r => r.targetId === post.fbId && r.targetType === 'tuition');
                         let actionButtons = '';
                         
@@ -619,7 +680,7 @@
                         }
 
                         feed.innerHTML += `
-                            <div class="directory-card">
+                            <div class="directory-card ${isGolden}">
                                 <div class="card-body">
                                     <div class="card-header">
                                         <div class="clickable-profile" onclick="viewPublicProfile('${post.authorId}')">
@@ -636,7 +697,7 @@
                                     </div>
                                     <table class="info-table">
                                         <tr><td>বিষয়</td><td>${post.subject}</td></tr>
-                                        <tr><td>শিক্ষার্থীর জেন্ডার</td><td>${post.studentGender || '-'}</td></tr>
+                                        <tr><td>শিক্ষ শিক্ষার্থীর জেন্ডার</td><td>${post.studentGender || '-'}</td></tr>
                                         <tr><td>শিক্ষক পছন্দ</td><td>${post.tutorPref || 'যেকোনো'}</td></tr>
                                         <tr><td>সপ্তাহে</td><td>${post.days}</td></tr>
                                         <tr><td>এলাকা</td><td>${post.location}</td></tr>
@@ -855,8 +916,8 @@
             localStorage.setItem('userProfile', JSON.stringify(profileData)); 
             closeModal('editProfileModal'); 
             
-            // Save to Firebase (So others can view)
-            try { await setDoc(doc(db, "users", window.myUserId), profileData); } catch(err) { console.error(err); }
+            // Save to Firebase (With merge so followers aren't wiped)
+            try { await setDoc(doc(db, "users", window.myUserId), profileData, { merge: true }); } catch(err) { console.error(err); }
 
             showToast('তথ্য সেভ হয়েছে!'); 
             renderUserProfile();
@@ -884,6 +945,41 @@
             }
         };
 
+        // Update Follow UI
+        window.updateFollowerUI = function() {
+            const count = window.currentViewedUserFollowers.length;
+            document.querySelector('#pubFollowers span').innerText = `${count} জন ফলোয়ার`;
+            
+            const btn = document.getElementById('btnFollow');
+            if (window.currentViewedUserFollowers.includes(window.myUserId)) {
+                btn.innerHTML = `<i class="fa-solid fa-check"></i> ফলোয়িং`;
+                btn.classList.add('btn-following');
+            } else {
+                btn.innerHTML = `<i class="fa-solid fa-plus"></i> ফলো করুন`;
+                btn.classList.remove('btn-following');
+            }
+        };
+
+        // Toggle Follow Action
+        window.toggleFollow = async function() {
+            if (!window.currentViewedUserId) return;
+            const userRef = doc(db, "users", window.currentViewedUserId);
+            
+            if (window.currentViewedUserFollowers.includes(window.myUserId)) {
+                // Unfollow
+                window.currentViewedUserFollowers = window.currentViewedUserFollowers.filter(id => id !== window.myUserId);
+                updateFollowerUI();
+                await setDoc(userRef, { followers: arrayRemove(window.myUserId) }, { merge: true });
+                showToast('আনফলো করা হয়েছে');
+            } else {
+                // Follow
+                window.currentViewedUserFollowers.push(window.myUserId);
+                updateFollowerUI();
+                await setDoc(userRef, { followers: arrayUnion(window.myUserId) }, { merge: true });
+                showToast('ফলো করা হয়েছে!');
+            }
+        };
+
         // Public Profile Logic
         window.viewPublicProfile = async function(authorId) {
             if (authorId === window.myUserId) {
@@ -894,6 +990,8 @@
             document.getElementById('homeContainer').style.display = 'none';
             document.getElementById('profileContainer').style.display = 'none';
             document.getElementById('publicProfileContainer').style.display = 'block';
+            
+            window.currentViewedUserId = authorId;
 
             // Extract basic info from posts if user profile not found
             let userPosts = allTeachers.filter(t => t.authorId === authorId).concat(allTuitions.filter(t => t.authorId === authorId));
@@ -904,6 +1002,9 @@
                 const userDoc = await getDoc(doc(db, "users", authorId));
                 if(userDoc.exists()) {
                     const data = userDoc.data();
+                    window.currentViewedUserFollowers = data.followers || [];
+                    updateFollowerUI();
+                    
                     document.getElementById('pubName').innerText = data.name;
                     document.getElementById('pubEdu').innerHTML = `<i class="fa fa-graduation-cap"></i> <span>${data.edu || '-'}</span>`;
                     document.getElementById('pubLocation').innerHTML = `<i class="fa fa-map-marker-alt"></i> <span>${data.address || '-'}, ${data.upazila || '-'}</span>`;
@@ -915,6 +1016,9 @@
                     document.getElementById('pubImg').src = imgUrl;
                 } else {
                     // Fallback
+                    window.currentViewedUserFollowers = [];
+                    updateFollowerUI();
+                    
                     document.getElementById('pubName').innerText = defaultName;
                     document.getElementById('pubEdu').innerHTML = `<i class="fa fa-graduation-cap"></i> <span>তথ্য দেওয়া হয়নি</span>`;
                     document.getElementById('pubLocation').innerHTML = `<i class="fa fa-map-marker-alt"></i> <span>${defaultLocation}</span>`;
@@ -951,3 +1055,5 @@
     </script>
 </body>
 </html>
+hgfvb.html
+Displaying hgfvb.html.

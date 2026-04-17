@@ -1035,6 +1035,68 @@
 
         window.closePublicProfile = function() { switchTab(window.currentTab); };
         renderUserProfile();
+        // ==========================================
+        // Mobile Back Button Control (History API)
+        // ==========================================
+        
+        // শুরুতে একটি ডিফল্ট হিস্ট্রি সেট করে রাখা
+        history.replaceState({ page: 'home' }, null, '');
+
+        // মোবাইলের ব্যাক বাটন চাপলে এই ফাংশনটি কল হবে
+        window.addEventListener('popstate', function(event) {
+            
+            // ১. কোনো পপআপ (Modal) ওপেন থাকলে আগে সেটা ক্লোজ করবে
+            let openModal = document.querySelector('.modal-overlay.show');
+            if (openModal) {
+                openModal.classList.remove('show');
+                history.pushState({ page: 'home' }, null, ''); // হিস্ট্রি ধরে রাখবে
+                return;
+            }
+
+            // ২. অন্য কারো প্রোফাইল (Public Profile) ওপেন থাকলে সেটা ক্লোজ করে হোমে যাবে
+            let pubProfile = document.getElementById('publicProfileContainer');
+            if (pubProfile && pubProfile.style.display === 'block') {
+                window.closePublicProfile();
+                history.pushState({ page: 'home' }, null, '');
+                return;
+            }
+
+            // ৩. নিজের প্রোফাইল (My Profile) ট্যাবে থাকলে সেখান থেকে হোমে যাবে
+            if (window.currentTab === 'profile') {
+                window.switchTab('teacher'); // শিক্ষক খুঁজুন পেজে ব্যাক করবে
+                window.updateNav('navHome'); // নিচের মেনু আপডেট করবে
+                history.pushState({ page: 'home' }, null, '');
+                return;
+            }
+            
+            // যদি হোমে থাকে, তবেই ডাবল ব্যাক করলে বের হতে দিবে।
+        });
+
+        // কোনো কিছু ওপেন করার সময় ব্রাউজারকে বোঝানো যে নতুন একটি ধাপে গেছেন
+        
+        // Modal Open Override
+        const originalOpenModal = window.openModal;
+        window.openModal = function(id) {
+            history.pushState({ opened: 'modal' }, null, '#modal');
+            originalOpenModal(id);
+        };
+
+        // Public Profile Open Override
+        const originalViewPubProf = window.viewPublicProfile;
+        window.viewPublicProfile = async function(id) {
+            history.pushState({ opened: 'public_profile' }, null, '#user');
+            await originalViewPubProf(id);
+        };
+
+        // Profile Tab Override
+        const originalSwitchTab = window.switchTab;
+        window.switchTab = function(tab) {
+            if(tab === 'profile') {
+                history.pushState({ opened: 'profile' }, null, '#profile');
+            }
+            originalSwitchTab(tab);
+        };
+        // ==========================================
     </script>
 </body>
 </html>
